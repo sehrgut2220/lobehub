@@ -1,9 +1,9 @@
 'use client';
 
 import { ActionIcon, Block, Flexbox, Icon, Text } from '@lobehub/ui';
-import { Button } from '@lobehub/ui/base-ui';
+import { Button, confirmModal } from '@lobehub/ui/base-ui';
 import { createStaticStyles, cssVar } from 'antd-style';
-import { ChevronRight, ChevronsDownUp, ChevronsUpDown, RotateCcw } from 'lucide-react';
+import { ChevronRight, ChevronsDownUp, ChevronsUpDown, RotateCcw, Trash } from 'lucide-react';
 import { memo, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 
@@ -16,6 +16,8 @@ import {
   useAcceptanceBundle,
   useAcceptanceBySubject,
 } from '@/features/Verify';
+import { usePermission } from '@/hooks/usePermission';
+import { verifyService } from '@/services/verify';
 import { useChatStore } from '@/store/chat';
 import { chatPortalSelectors } from '@/store/chat/selectors';
 import { PortalViewType } from '@/store/chat/slices/portal/initialState';
@@ -130,6 +132,8 @@ const TaskAcceptance = memo(() => {
   const openAcceptanceCheck = useChatStore((state) => state.openAcceptanceCheck);
   const currentPortalView = useChatStore(chatPortalSelectors.currentViewType);
   const showTaskAgentPanel = useGlobalStore((state) => state.toggleTaskAgentPanel);
+  const { allowed: canEditTask } = usePermission('create_content');
+  const taskId = useTaskStore(taskDetailSelectors.activeTaskId);
   const taskDatabaseId = useTaskStore(taskDetailSelectors.activeTaskDatabaseId);
   const verify = useTaskStore(taskDetailSelectors.activeTaskVerifyConfig);
   const [sectionExpanded, setSectionExpanded] = useState(true);
@@ -171,12 +175,44 @@ const TaskAcceptance = memo(() => {
   // replace the definitions with their live/result projection below.
   if (!acceptanceSubject && !subjectError) return <TaskVerifyConfig />;
 
+  // Removing the acceptance drops the aggregate (round reports detach) AND
+  // clears the task's verify config — otherwise the section would fall back to
+  // the configured-criteria view and the next run would recreate the aggregate.
+  const handleRemoveAcceptance = () => {
+    if (!acceptanceSubject || !taskId) return;
+    confirmModal({
+      content: t('taskDetail.acceptance.removeConfirm.content'),
+      okButtonProps: { danger: true },
+      okText: t('taskDetail.acceptance.removeConfirm.ok'),
+      onOk: async () => {
+        await verifyService.deleteAcceptance(acceptanceSubject.id);
+        await useTaskStore.getState().updateVerifyConfig(taskId, {
+          enabled: false,
+          requirement: null,
+          verifyCriteriaIds: null,
+        });
+        await mutateSubject();
+      },
+      title: t('taskDetail.acceptance.removeConfirm.title'),
+    });
+  };
+
   const header = (
-    <TaskAcceptanceHeader
-      count={checks.length}
-      isOpen={sectionExpanded}
-      onToggle={() => setSectionExpanded((expanded) => !expanded)}
-    />
+    <Flexbox horizontal align={'center'} gap={8} justify={'space-between'}>
+      <TaskAcceptanceHeader
+        count={checks.length}
+        isOpen={sectionExpanded}
+        onToggle={() => setSectionExpanded((expanded) => !expanded)}
+      />
+      {canEditTask && acceptanceSubject ? (
+        <ActionIcon
+          icon={Trash}
+          size={'small'}
+          title={t('taskDetail.acceptance.remove')}
+          onClick={handleRemoveAcceptance}
+        />
+      ) : null}
+    </Flexbox>
   );
 
   if (subjectError) {
