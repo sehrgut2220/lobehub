@@ -1,5 +1,12 @@
 {
   "buildCommand": "bun run build:vercel",
+  "installCommand": "npx pnpm@10.26.2 install",
+  "functions": {
+    "api/**/*.[jt]s": {
+      "memory": 1024,
+      "maxDuration": 60
+    }
+  },
   "headers": [
     {
       "source": "/_spa/(.*)",
@@ -49,7 +56,6 @@
       ]
     }
   ],
-  "installCommand": "npx pnpm@10.26.2 install",
   "rewrites": [
     {
       "source": "/_dangerous_local_dev_proxy",
